@@ -1,0 +1,66 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: rabbitmq-ssdd
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - dados-net
+
+  game-server:
+    build:
+      context: .
+      dockerfile: src/Game.Server/Dockerfile
+    container_name: game-server-ssdd
+    ports:
+      - "5000:5000"
+    environment:
+      GAME_SERVER_URL: "http://0.0.0.0:5000"
+      RABBITMQ_HOST: "rabbitmq"
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: "guest"
+      RABBITMQ_PASSWORD: "guest"
+      RABBITMQ_EXCHANGE_NAME: "distributed-dice"
+      RABBITMQ_TURN_ROUTING_KEY: "game.turn"
+      RABBITMQ_SCORES_ROUTING_KEY: "game.scores"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - dados-net
+
+  game-client:
+    build:
+      context: .
+      dockerfile: src/Game.Client/Dockerfile
+    stdin_open: true
+    tty: true
+    environment:
+      GAME_SERVER_ADDRESS: "http://game-server:5000"
+      RABBITMQ_HOST: "rabbitmq"
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: "guest"
+      RABBITMQ_PASSWORD: "guest"
+      RABBITMQ_EXCHANGE_NAME: "distributed-dice"
+      RABBITMQ_TURN_ROUTING_KEY: "game.turn"
+      RABBITMQ_SCORES_ROUTING_KEY: "game.scores"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      game-server:
+        condition: service_started
+    networks:
+      - dados-net
+
+networks:
+  dados-net:
+    driver: bridge
